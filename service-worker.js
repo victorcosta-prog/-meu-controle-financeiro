@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meu-controle-fin-v1';
+const CACHE_NAME = 'meu-controle-fin-v2';
 const LOCAL_ASSETS = [
   './',
   './index.html',
