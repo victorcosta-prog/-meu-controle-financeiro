@@ -1,0 +1,20 @@
+{
+  "name": "Meu Controle Financeiro",
+  "short_name": "ControleFin",
+  "description": "Sistema financeiro familiar 100% offline com criptografia AES-256-GCM",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#0284C7",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

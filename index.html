@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meu Controle Financeiro • Offline AES-256</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<meta name="theme-color" content="#0284C7">
+<style>
+  :root {
+    --bg: #0F172A; --card: #1E293B; --card-alt: #334155; --primary: #0284C7;
+    --green: #22C55E; --red: #EF4444; --yellow: #FACC15; --text: #F8FAFC; --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+  header { background: var(--card); padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; flex-wrap: wrap; gap: 10px; }
+  .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; background: #0369A1; }
+  .badge-offline { background: #15803D; }
+  .nav-tabs { display: flex; gap: 6px; overflow-x: auto; background: #0B1120; padding: 8px 14px; border-bottom: 1px solid #1E293B; }
+  .tab-btn { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+  .tab-btn.active { background: var(--primary); color: white; }
+  main { padding: 16px; max-width: 1120px; width: 100%; margin: 0 auto; flex: 1; }
+  .panel { display: none; flex-direction: column; gap: 16px; }
+  .panel.active { display: flex; }
+  .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .kpi { background: var(--card); padding: 16px; border-radius: 14px; border: 1px solid #334155; }
+  .kpi small { color: var(--muted); font-size: 13px; }
+  .kpi h2 { font-size: 24px; margin-top: 6px; }
+  .card { background: var(--card); padding: 16px; border-radius: 14px; border: 1px solid #334155; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select { background: #0F172A; border: 1px solid #475569; color: white; padding: 10px 12px; border-radius: 8px; font-size: 14px; flex: 1; min-width: 130px; }
+  button { background: var(--primary); color: white; border: none; padding: 10px 16px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-green { background: #16A34A; } .btn-red { background: #DC2626; } .btn-warn { background: #D97706; } .btn-gray { background: #475569; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #334155; }
+  th { color: var(--muted); }
+  .alert-box { background: rgba(250, 204, 21, 0.12); border: 1px solid var(--yellow); color: #FEF08A; padding: 12px; border-radius: 10px; font-size: 14px; }
+  .lock-screen { position: fixed; inset: 0; background: #020617; z-index: 999; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .lock-box { background: var(--card); border: 1px solid #334155; padding: 26px; border-radius: 18px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; }
+</style>
+</head>
+<body>
+
+  <!-- TELA DE BLOQUEIO CRIPTOGRÁFICA -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-box">
+      <h2>🔐 Cofre Financeiro Offline</h2>
+      <p id="lockSubtitle" style="color:var(--muted); font-size:14px;">Verificando cofre local...</p>
+      <div id="setupFields" style="display:none; flex-direction:column; gap:10px;">
+        <input type="text" id="setupFamilyName" placeholder="Nome da Família (ex: Família Silva)">
+        <input type="text" id="setupAdminName" placeholder="Nome do Administrador">
+      </div>
+      <div id="loginUserSelectBox" style="display:none; flex-direction:column; gap:8px;">
+        <label style="font-size:13px; color:var(--muted);">Selecione seu Perfil Local:</label>
+        <select id="loginUserSelect"></select>
+      </div>
+      <input type="password" id="vaultPasswordInput" placeholder="Digite sua senha individual">
+      <button id="unlockBtn" class="btn-green" onclick="handleAuthSubmit()">Desbloquear Cofre</button>
+      <p id="authErrorMsg" style="color:#F87171; font-size:13px; min-height:18px;"></p>
+    </div>
+  </div>
+
+  <!-- CABEÇALHO -->
+  <header>
+    <div class="row">
+      <strong>💰 Meu Controle Financeiro</strong>
+      <span class="badge badge-offline" id="netStatusBadge">● 100% Local / Offline</span>
+      <span class="badge" id="activeUserBadge">Perfil</span>
+    </div>
+    <div class="row">
+      <button class="btn-gray" onclick="lockVaultNow()">🔒 Bloquear Agora</button>
+    </div>
+  </header>
+
+  <!-- ABAS -->
+  <nav class="nav-tabs">
+    <button class="tab-btn active" onclick="switchTab('tabDash', this)">📊 Painel & Cortes</button>
+    <button class="tab-btn" onclick="switchTab('tabMov', this)">💸 Entradas & Saídas</button>
+    <button class="tab-btn" onclick="switchTab('tabCards', this)">💳 Cartões & Parcelas</button>
+    <button class="tab-btn" onclick="switchTab('tabGoals', this)">🎯 Metas & Orçamentos</button>
+    <button class="tab-btn" onclick="switchTab('tabUsers', this)">👥 Família & Perfis</button>
+    <button class="tab-btn" onclick="switchTab('tabBackup', this)">🛡️ Backup & Auditoria</button>
+  </nav>
+
+  <main>
+    <!-- 1. PAINEL E MOTOR DE ECONOMIA -->
+    <section id="tabDash" class="panel active">
+      <div class="grid-kpi">
+        <div class="kpi"><small>Saldo Consolidado Contas</small><h2 id="kpiBalance">R$ 0,00</h2></div>
+        <div class="kpi"><small>Entradas do Mês</small><h2 id="kpiIncome" style="color:var(--green);">R$ 0,00</h2></div>
+        <div class="kpi"><small>Saídas do Mês</small><h2 id="kpiExpense" style="color:var(--red);">R$ 0,00</h2></div>
+        <div class="kpi"><small>Sobra Líquida Mensal</small><h2 id="kpiSurplus">R$ 0,00</h2></div>
+      </div>
+      <div class="card">
+        <h3>💡 Diagnóstico de Economia (Regra 50-30-20)</h3>
+        <div id="economySuggestions" class="alert-box">Adicione seu salário e despesas para receber recomendações de redução de gastos.</div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h3>🏦 Contas Bancárias & Carteira</h3>
+          <button class="btn-warn" onclick="processRecurringNow()">⚡ Lançar Recorrentes do Mês</button>
+        </div>
+        <div class="row" data-write-only>
+          <input type="text" id="accName" placeholder="Nome da conta (ex: Nubank, Carteira)">
+          <input type="number" step="0.01" id="accInitial" placeholder="Saldo inicial (R$)">
+          <button onclick="addAccount()">+ Conta</button>
+        </div>
+        <table><thead><tr><th>Conta</th><th>Saldo Atual</th><th>Ações</th></tr></thead><tbody id="accountsTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 2. RECEITAS, DESPESAS, TRANSFERÊNCIAS E RECORRENTES -->
+    <section id="tabMov" class="panel">
+      <div class="card" data-write-only>
+        <h3>➕ Novo Lançamento (Receita ou Despesa)</h3>
+        <div class="row">
+          <select id="movType">
+            <option value="receita">Entrada (Salário / Extra)</option>
+            <option value="despesa">Saída (Despesa)</option>
+          </select>
+          <input type="text" id="movDesc" placeholder="Descrição (ex: Salário, Mercado, Delivery)">
+          <input type="number" step="0.01" id="movAmount" placeholder="Valor (R$)">
+          <select id="movCategory"></select>
+          <select id="movAccount"></select>
+          <input type="date" id="movDate">
+          <button class="btn-green" onclick="addTransaction()">Salvar</button>
+        </div>
+      </div>
+
+      <div class="card" data-write-only>
+        <h3>🔄 Transferência entre Contas / Despesa Recorrente</h3>
+        <div class="row">
+          <select id="trFrom"></select>
+          <select id="trTo"></select>
+          <input type="number" step="0.01" id="trAmount" placeholder="Valor Transferência (R$)">
+          <button onclick="makeTransfer()">Transferir</button>
+        </div>
+        <div class="row">
+          <select id="recType"><option value="despesa">Despesa Fixa Mensal</option><option value="receita">Receita Fixa Mensal</option></select>
+          <input type="text" id="recDesc" placeholder="Ex: Aluguel, Internet, Salário Fixo">
+          <input type="number" step="0.01" id="recAmount" placeholder="Valor (R$)">
+          <select id="recCat"></select>
+          <select id="recAcc"></select>
+          <button class="btn-warn" onclick="addRecurring()">Cadastrar Recorrente</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📋 Extrato Geral</h3>
+        <table><thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Valor</th><th>Ação</th></tr></thead><tbody id="movTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 3. CARTÕES, FATURAS E PARCELAMENTOS -->
+    <section id="tabCards" class="panel">
+      <div class="card" data-write-only>
+        <h3>💳 Cadastrar Cartão de Crédito</h3>
+        <div class="row">
+          <input type="text" id="cardName" placeholder="Nome do Cartão">
+          <input type="number" id="cardLimit" placeholder="Limite (R$)">
+          <input type="number" id="cardDueDay" placeholder="Dia Vencimento (1-31)" min="1" max="31">
+          <button onclick="addCreditCard()">+ Cartão</button>
+        </div>
+      </div>
+      <div class="card" data-write-only>
+        <h3>🛒 Nova Compra Parcelada no Cartão</h3>
+        <div class="row">
+          <select id="instCardSelect"></select>
+          <input type="text" id="instDesc" placeholder="Compra (ex: Geladeira)">
+          <input type="number" step="0.01" id="instTotal" placeholder="Valor Total (R$)">
+          <input type="number" id="instCount" placeholder="Parcelas (ex: 6)" min="1" max="48">
+          <button class="btn-green" onclick="addInstallmentPurchase()">Gerar Parcelas</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>🧾 Cartões, Parcelamentos e Faturas</h3>
+        <table><thead><tr><th>Cartão</th><th>Limite</th><th>Vencimento</th><th>Total Comprometido</th><th>Ação</th></tr></thead><tbody id="cardsTable"></tbody></table>
+        <table><thead><tr><th>Fatura / Compra</th><th>Cartão</th><th>Parcela</th><th>Valor</th><th>Status</th><th>Pagar</th></tr></thead><tbody id="invoicesTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 4. METAS, ORÇAMENTOS E CATEGORIAS -->
+    <section id="tabGoals" class="panel">
+      <div class="card" data-write-only>
+        <h3>🎯 Nova Meta de Economia</h3>
+        <div class="row">
+          <input type="text" id="goalName" placeholder="Meta (ex: Reserva Emergência)">
+          <input type="number" step="0.01" id="goalTarget" placeholder="Valor Alvo (R$)">
+          <input type="number" step="0.01" id="goalCurrent" placeholder="Já Guardado (R$)">
+          <button class="btn-green" onclick="addGoal()">Criar Meta</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>📈 Progresso das Metas</h3>
+        <table><thead><tr><th>Meta</th><th>Guardado</th><th>Objetivo</th><th>Progresso</th><th>Aportar +R$ 100</th></tr></thead><tbody id="goalsTable"></tbody></table>
+      </div>
+      <div class="card" data-write-only>
+        <h3>📂 Categorias e Orçamentos Mensais</h3>
+        <div class="row">
+          <input type="text" id="catName" placeholder="Nova Categoria">
+          <select id="catGroup">
+            <option value="essencial">Essencial (Meta 50%)</option>
+            <option value="estilo">Estilo de Vida / Corte (Meta 30%)</option>
+            <option value="investimento">Reserva / Dívidas (Meta 20%)</option>
+          </select>
+          <input type="number" step="0.01" id="catBudget" placeholder="Teto Orçamento Mensal (R$)">
+          <button onclick="addCategory()">Salvar Categoria</button>
+        </div>
+        <table><thead><tr><th>Categoria</th><th>Classificação</th><th>Orçamento</th><th>Gasto no Mês</th></tr></thead><tbody id="categoriesTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 5. GESTÃO DE USUÁRIOS E PERMISSÕES -->
+    <section id="tabUsers" class="panel">
+      <div class="card" id="adminUserCreateCard">
+        <h3>👤 Cadastrar Novo Membro da Família</h3>
+        <div class="row">
+          <input type="text" id="newUserName" placeholder="Nome do Membro">
+          <select id="newUserRole">
+            <option value="responsavel">Responsável (Lança e edita)</option>
+            <option value="visualizador">Visualizador (Somente leitura)</option>
+            <option value="administrador">Administrador (Controle total)</option>
+          </select>
+          <input type="password" id="newUserPass" placeholder="Senha individual">
+          <button class="btn-green" onclick="createFamilyMember()">Cadastrar Perfil</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>👨‍👩‍👧‍👦 Membros Cadastrados</h3>
+        <table><thead><tr><th>Nome</th><th>Perfil / Permissão</th><th>Criado em</th></tr></thead><tbody id="usersTable"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 6. BACKUP CRIPTOGRAFADO, RESTAURAÇÃO E HISTÓRICO -->
+    <section id="tabBackup" class="panel">
+      <div class="card">
+        <h3>💾 Exportar Backup Criptografado (AES-256-GCM)</h3>
+        <p style="color:var(--muted); font-size:13px;">O arquivo exportado contém todo o banco de dados em JSON protegido por senha. Escolha a pasta ao salvar.</p>
+        <div class="row">
+          <input type="password" id="backupExportPass" placeholder="Defina uma senha para proteger o arquivo">
+          <button class="btn-green" onclick="exportEncryptedBackup()">⬇️ Exportar Backup (.json)</button>
+        </div>
+      </div>
+
+      <div class="card" id="restoreSection">
+        <h3>♻️ Restaurar Backup</h3>
+        <div class="row">
+          <input type="file" id="restoreFileInput" accept=".json">
+          <input type="password" id="restoreFilePass" placeholder="Senha do arquivo de backup">
+          <button class="btn-warn" onclick="previewBackupFile()">🔍 Validar e Ver Resumo</button>
+        </div>
+        <div id="restorePreviewBox" style="display:none;" class="alert-box"></div>
+        <button id="confirmRestoreBtn" style="display:none;" class="btn-red" onclick="applyRestoredBackup()">⚠️ Confirmar e Substituir Dados Atuais</button>
+      </div>
+
+      <div class="card">
+        <h3>📜 Histórico de Alterações e Auditoria</h3>
+        <table><thead><tr><th>Data/Hora</th><th>Usuário</th><th>Ação Registrada</th></tr></thead><tbody id="auditTable"></tbody></table>
+      </div>
+    </section>
+  </main>
+
+  <script src="./crypto.js"></script>
+  <script src="./db.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
